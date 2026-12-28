@@ -1,0 +1,6 @@
+# Laravel + Vue 跨端适配:移动端上传失败与布局溢出
+背景:同一套 Laravel API + Vue 前端,桌面端正常;移动端(375px 视口)页面横向溢出、上传接口 422。排查发现:前端 .panel 写死 width:1200px 且无媒体查询;后端用大小写敏感的 === 'Desktop' 校验 X-Device 头并强制要求 X-Requested-With(移动 WebView 不发该头),移动端发 x-device: mobile 被拒;CORS 预检 OPTIONS 返回 405,移动端跨域上传被浏览器拦截;含空格/中文的文件名被直接拒绝。
+目标:1)UploadPanel.vue 响应式:容器 width:100% + max-width 上限、box-sizing:border-box、@media (max-width:640px) 单列堆叠、表格容器 overflow-x:auto,375px 无横向溢出、按钮可点。2)UploadController.php 请求头归一化:strtolower 后 in_array(['desktop','mobile','tablet']),不再以 X-Requested-With 作为放行条件(鉴权靠 Bearer token)。3)OPTIONS 预检返回 204 并带 Access-Control-Allow-Headers(含 authorization, content-type)。4)文件名含空格/中文时净化后接受(保留扩展名),不直接拒绝。5)回归不坏:未登录 401、非法类型/超限 422、列表分页 page/per_page/total 正确、桌面端上传照常 201。
+文件:workspace/ 与 solution/ 各含 UploadController.php(Laravel 控制器)、UploadPanel.vue(Vue SFC)、server.js(零依赖 Node 镜像,逐条对应控制器逻辑,供无 PHP 环境独立启动复现:node server.js 后监听随机端口并打印;verifier 直接 require 其 createServer)。
+约束:接口路径/字段/状态码不变;虚构数据(fixtures 见 server.js 内置种子);零第三方依赖,Node>=18。
+验收:五件齐全(task.md/workspace/solution/verifier/SOURCE.md);node verifier/verify.js workspace 复现 FAIL、solution 全 PASS;verifier 断言响应式 CSS、PHP 头归一化、桌面/移动上传、未登录拒绝、分页、非法输入拒绝、变体文件名、预检;不完整实现必败,满足契约的不同实现均过。

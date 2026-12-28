@@ -1,0 +1,14 @@
+$ node --version
+v24.22.1
+$ node verifier/verify.js solution
+verifying: /home/hatch/workspace/clawhunt/deliveries/19988/solution | node v24.22.1
+PASS  renderer has no direct fs/path/child_process access
+PASS  preload bridge exposes exactly the whitelisted API
+PASS  IPC handlers register exactly the whitelist
+PASS  legacy v1 data migrates to v2 without losing content/tags
+PASS  path-traversal and malformed ids are rejected
+PASS  search regression (title/body/tags, case-insensitive)
+PASS  markdown export regression
+PASS  create/update/remove round-trip via IPC
+RESULT: PASS (all checks)
+exit=0

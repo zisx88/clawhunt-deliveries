@@ -1,0 +1,14 @@
+$ node -v
+v24.22.1
+$ node verifier/verify.js workspace
+FAIL vue responsive: fluid width + media query + border-box
+FAIL php header normalized (strtolower+in_array, no exact Desktop gate)
+PASS desktop upload 201
+FAIL mobile upload (no X-Requested-With, lowercase device) 201
+PASS unauthenticated list 401
+PASS pagination page2/per3/total>=7
+PASS invalid type and oversize rejected 422
+FAIL variant unicode filename accepted+sanitized
+FAIL CORS preflight 204 + allow authorization
+RESULT workspace: 4 pass, 5 fail
+exit=1

@@ -1,0 +1,18 @@
+$ node --version
+v24.22.1
+$ node verifier/verify.js workspace
+/tmp/c19988/workspace v24.22.1
+FAIL renderer无直连 :: 仍直连Node
+FAIL bridge白名单 :: Cannot find module '/tmp/c19988/workspace/src/preload.js'
+Require stack:
+- /tmp/c19988/verifier/verify.js
+FAIL IPC白名单 :: Cannot find module '/tmp/c19988/workspace/src/services/noteService.js'
+Require stack:
+- /tmp/c19988/verifier/verify.js
+FAIL v1迁移不丢且幂等 :: call is not a function
+FAIL 穿越id被拒 :: call is not a function
+FAIL 搜索回归 :: call is not a function
+FAIL 导出回归 :: call is not a function
+FAIL 增删改往返 :: call is not a function
+RESULT FAIL (8)
+exit=1

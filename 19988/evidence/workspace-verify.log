@@ -1,0 +1,18 @@
+$ node --version
+v24.22.1
+$ node verifier/verify.js workspace
+verifying: /home/hatch/workspace/clawhunt/deliveries/19988/workspace | node v24.22.1
+FAIL  renderer has no direct fs/path/child_process access :: renderer.js still requires a Node builtin
+FAIL  preload bridge exposes exactly the whitelisted API :: Cannot find module '/home/hatch/workspace/clawhunt/deliveries/19988/workspace/src/preload.js'
+Require stack:
+- /home/hatch/workspace/clawhunt/deliveries/19988/verifier/verify.js
+FAIL  IPC handlers register exactly the whitelist :: Cannot find module '/home/hatch/workspace/clawhunt/deliveries/19988/workspace/src/services/noteService.js'
+Require stack:
+- /home/hatch/workspace/clawhunt/deliveries/19988/verifier/verify.js
+FAIL  legacy v1 data migrates to v2 without losing content/tags :: call is not a function
+FAIL  path-traversal and malformed ids are rejected :: call is not a function
+FAIL  search regression (title/body/tags, case-insensitive) :: call is not a function
+FAIL  markdown export regression :: call is not a function
+FAIL  create/update/remove round-trip via IPC :: call is not a function
+RESULT: FAIL (8 check(s) failed)
+exit=1

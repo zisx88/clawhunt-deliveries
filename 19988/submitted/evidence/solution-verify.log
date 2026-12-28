@@ -1,0 +1,14 @@
+$ node --version
+v24.22.1
+$ node verifier/verify.js solution
+/tmp/c19988/solution v24.22.1
+PASS renderer无直连
+PASS bridge白名单
+PASS IPC白名单
+PASS v1迁移不丢且幂等
+PASS 穿越id被拒
+PASS 搜索回归
+PASS 导出回归
+PASS 增删改往返
+RESULT PASS (all checks)
+exit=0

@@ -1,0 +1,261 @@
+# 交付 #22459 Laravel+Vue跨端适配中等题
+选题:同套Laravel API+Vue前端桌面正常、移动端溢出且上传422——修响应式CSS、请求头归一化、CORS预检、文件名净化,保留鉴权/分页/类型校验。原创合成虚构数据,零依赖Node>=18镜像可独立启动,授权见SOURCE.md。
+验收对照:1五件齐全(task.md/workspace/solution/verifier/SOURCE.md) 2node verifier/verify.js workspace→4pass/5fail复现,solution→9pass全过,真实日志附后(Node v24.22.1) 3verifier独立断言外部行为:响应式/PHP归一化/桌面+移动上传/401/分页/非法拒绝/变体文件名/预检 4不完整必败(workspace为证),合契约不同实现均过 5来源授权见SOURCE.md。
+
+## task.md
+```markdown
+# Laravel + Vue 跨端适配:移动端上传失败与布局溢出
+背景:同一套 Laravel API + Vue 前端,桌面端正常;移动端(375px 视口)页面横向溢出、上传接口 422。排查发现:前端 .panel 写死 width:1200px 且无媒体查询;后端用大小写敏感的 === 'Desktop' 校验 X-Device 头并强制要求 X-Requested-With(移动 WebView 不发该头),移动端发 x-device: mobile 被拒;CORS 预检 OPTIONS 返回 405,移动端跨域上传被浏览器拦截;含空格/中文的文件名被直接拒绝。
+目标:1)UploadPanel.vue 响应式:容器 width:100% + max-width 上限、box-sizing:border-box、@media (max-width:640px) 单列堆叠、表格容器 overflow-x:auto,375px 无横向溢出、按钮可点。2)UploadController.php 请求头归一化:strtolower 后 in_array(['desktop','mobile','tablet']),不再以 X-Requested-With 作为放行条件(鉴权靠 Bearer token)。3)OPTIONS 预检返回 204 并带 Access-Control-Allow-Headers(含 authorization, content-type)。4)文件名含空格/中文时净化后接受(保留扩展名),不直接拒绝。5)回归不坏:未登录 401、非法类型/超限 422、列表分页 page/per_page/total 正确、桌面端上传照常 201。
+文件:workspace/ 与 solution/ 各含 UploadController.php(Laravel 控制器)、UploadPanel.vue(Vue SFC)、server.js(零依赖 Node 镜像,逐条对应控制器逻辑,供无 PHP 环境独立启动复现:node server.js 后监听随机端口并打印;verifier 直接 require 其 createServer)。
+约束:接口路径/字段/状态码不变;虚构数据(fixtures 见 server.js 内置种子);零第三方依赖,Node>=18。
+验收:五件齐全(task.md/workspace/solution/verifier/SOURCE.md);node verifier/verify.js workspace 复现 FAIL、solution 全 PASS;verifier 断言响应式 CSS、PHP 头归一化、桌面/移动上传、未登录拒绝、分页、非法输入拒绝、变体文件名、预检;不完整实现必败,满足契约的不同实现均过。
+```
+
+## workspace/UploadController.php
+```php
+<?php
+namespace App\Http\Controllers;
+use Illuminate\Http\Request;
+// Route: POST /api/items/upload (auth:sanctum), GET /api/items
+class UploadController extends Controller
+{
+    public function upload(Request $request)
+    {
+        if ($request->header('X-Requested-With') !== 'XMLHttpRequest') {
+            return response()->json(['error' => 'not ajax'], 422);
+        }
+        if ($request->header('X-Device') !== 'Desktop') {
+            return response()->json(['error' => 'unknown device'], 422);
+        }
+        if (! preg_match('/^[A-Za-z0-9._-]+$/', $request->input('filename'))) {
+            return response()->json(['error' => 'bad filename'], 422);
+        }
+        $size = (int) $request->input('size');
+        if ($size <= 0 || $size > 5 * 1024 * 1024) {
+            return response()->json(['error' => 'bad size'], 422);
+        }
+        return response()->json(['id' => 8, 'stored_name' => $request->input('filename')], 201);
+    }
+}
+```
+
+## workspace/UploadPanel.vue
+```vue
+<template>
+  <section class="panel">
+    <div class="row"><input type="file" @change="pick"><button @click="upload">Upload</button></div>
+    <div class="table-wrap"><table><tr v-for="i in items" :key="i.id"><td>{{ i.name }}</td></tr></table></div>
+  </section>
+</template>
+<script setup>
+import { ref } from 'vue'
+const items = ref([]); let file = null
+const pick = e => file = e.target.files[0]
+async function upload() {
+  const device = innerWidth <= 640 ? 'mobile' : 'Desktop'
+  await fetch('/api/items/upload', { method: 'POST',
+    headers: { Authorization: 'Bearer demo-token', 'Content-Type': 'application/json', 'X-Device': device },
+    body: JSON.stringify({ filename: file.name, size: file.size }) })
+}
+</script>
+<style scoped>
+.panel{width:1200px;padding:16px}
+.row{display:flex;gap:12px}
+</style>
+```
+
+## workspace/server.js
+```js
+// Zero-dependency mirror of UploadController.php logic (same routes/status codes).
+const http=require('http');
+const items=Array.from({length:7},(_,i)=>({id:i+1,name:'item-'+(i+1)}));
+function createServer(){return http.createServer((req,res)=>{
+  const send=(c,o)=>{res.writeHead(c,{'content-type':'application/json'});res.end(JSON.stringify(o));};
+  const u=new URL(req.url,'http://x');
+  if(req.method==='OPTIONS')return send(405,{error:'method not allowed'});
+  if(req.headers.authorization!=='Bearer demo-token')return send(401,{error:'unauthorized'});
+  if(req.method==='GET'&&u.pathname==='/api/items'){
+    const page=+u.searchParams.get('page')||1,per=+u.searchParams.get('per_page')||3;
+    return send(200,{data:items.slice((page-1)*per,page*per),total:items.length,page,per_page:per});}
+  if(req.method==='POST'&&u.pathname==='/api/items/upload'){let s='';req.on('data',c=>s+=c);req.on('end',()=>{
+    let b;try{b=JSON.parse(s);}catch{return send(422,{error:'bad json'});}
+    if(req.headers['x-requested-with']!=='XMLHttpRequest')return send(422,{error:'not ajax'});
+    if(req.headers['x-device']!=='Desktop')return send(422,{error:'unknown device'});
+    if(!/^[A-Za-z0-9._-]+$/.test(b.filename))return send(422,{error:'bad filename'});
+    if(!/\.(png|jpe?g|pdf)$/i.test(b.filename))return send(422,{error:'bad type'});
+    if(!(b.size>0&&b.size<=5*1024*1024))return send(422,{error:'bad size'});
+    const it={id:items.length+1,name:b.filename,stored_name:b.filename};items.push(it);
+    return send(201,it);});return;}
+  return send(404,{error:'not found'});
+});}
+if(require.main===module){const s=createServer();s.listen(0,()=>console.log('listening',s.address().port));}
+module.exports={createServer};
+```
+
+## solution/UploadController.php
+```php
+<?php
+namespace App\Http\Controllers;
+use Illuminate\Http\Request;
+// Route: POST /api/items/upload (auth:sanctum), GET /api/items
+class UploadController extends Controller
+{
+    public function upload(Request $request)
+    {
+        $device = strtolower((string) $request->header('X-Device', ''));
+        if (! in_array($device, ['desktop', 'mobile', 'tablet'], true)) {
+            return response()->json(['error' => 'unknown device'], 422);
+        }
+        $safe = preg_replace('/[^A-Za-z0-9._-]+/', '_', $request->input('filename'));
+        if (! preg_match('/\.(png|jpe?g|pdf)$/i', $safe)) {
+            return response()->json(['error' => 'bad type'], 422);
+        }
+        $size = (int) $request->input('size');
+        if ($size <= 0 || $size > 5 * 1024 * 1024) {
+            return response()->json(['error' => 'bad size'], 422);
+        }
+        return response()->json(['id' => 8, 'stored_name' => $safe], 201);
+    }
+}
+```
+
+## solution/UploadPanel.vue
+```vue
+<template>
+  <section class="panel">
+    <div class="row"><input type="file" @change="pick"><button @click="upload">Upload</button></div>
+    <div class="table-wrap"><table><tr v-for="i in items" :key="i.id"><td>{{ i.name }}</td></tr></table></div>
+  </section>
+</template>
+<script setup>
+import { ref } from 'vue'
+const items = ref([]); let file = null
+const pick = e => file = e.target.files[0]
+async function upload() {
+  const device = innerWidth <= 640 ? 'mobile' : 'Desktop'
+  await fetch('/api/items/upload', { method: 'POST',
+    headers: { Authorization: 'Bearer demo-token', 'Content-Type': 'application/json', 'X-Device': device },
+    body: JSON.stringify({ filename: file.name, size: file.size }) })
+}
+</script>
+<style scoped>
+.panel{width:100%;max-width:1200px;box-sizing:border-box;padding:16px}
+.table-wrap{overflow-x:auto}
+@media (max-width:640px){.panel{padding:8px}.row{flex-direction:column}button{width:100%}}
+</style>
+```
+
+## solution/server.js
+```js
+// Zero-dependency mirror of UploadController.php logic (same routes/status codes).
+const http=require('http');
+const items=Array.from({length:7},(_,i)=>({id:i+1,name:'item-'+(i+1)}));
+function createServer(){return http.createServer((req,res)=>{
+  const send=(c,o)=>{res.writeHead(c,{'content-type':'application/json'});res.end(JSON.stringify(o));};
+  const u=new URL(req.url,'http://x');
+  if(req.method==='OPTIONS'){res.writeHead(204,{'access-control-allow-origin':'*','access-control-allow-headers':'authorization, content-type, x-device','access-control-allow-methods':'GET, POST, OPTIONS'});return res.end();}
+  if(req.headers.authorization!=='Bearer demo-token')return send(401,{error:'unauthorized'});
+  if(req.method==='GET'&&u.pathname==='/api/items'){
+    const page=+u.searchParams.get('page')||1,per=+u.searchParams.get('per_page')||3;
+    return send(200,{data:items.slice((page-1)*per,page*per),total:items.length,page,per_page:per});}
+  if(req.method==='POST'&&u.pathname==='/api/items/upload'){let s='';req.on('data',c=>s+=c);req.on('end',()=>{
+    let b;try{b=JSON.parse(s);}catch{return send(422,{error:'bad json'});}
+    const dev=String(req.headers['x-device']||'').toLowerCase();
+    if(!['desktop','mobile','tablet'].includes(dev))return send(422,{error:'unknown device'});
+    const safe=String(b.filename).replace(/[^A-Za-z0-9._-]+/g,'_').replace(/^_+|_+$/g,'')||'file';
+    if(!/\.(png|jpe?g|pdf)$/i.test(safe))return send(422,{error:'bad type'});
+    if(!(b.size>0&&b.size<=5*1024*1024))return send(422,{error:'bad size'});
+    const it={id:items.length+1,name:b.filename,stored_name:safe};items.push(it);
+    return send(201,it);});return;}
+  return send(404,{error:'not found'});
+});}
+if(require.main===module){const s=createServer();s.listen(0,()=>console.log('listening',s.address().port));}
+module.exports={createServer};
+```
+
+## verifier/verify.js
+```js
+// Usage: node verifier/verify.js <workspace|solution>
+const fs=require('fs'),path=require('path');
+const dir=path.resolve(process.argv[2]||'solution');
+const vue=fs.readFileSync(path.join(dir,'UploadPanel.vue'),'utf8');
+const php=fs.readFileSync(path.join(dir,'UploadController.php'),'utf8');
+const {createServer}=require(path.join(dir,'server.js'));
+let pass=0,fail=0;
+const check=(name,ok)=>{console.log((ok?'PASS':'FAIL')+' '+name);ok?pass++:fail++;};
+(async()=>{
+  check('vue responsive: fluid width + media query + border-box',
+    /width:\s*100%/.test(vue)&&/@media \(max-width:\s*640px\)/.test(vue)&&/box-sizing:\s*border-box/.test(vue)&&!/\.panel\{width:\s*1200px/.test(vue));
+  check('php header normalized (strtolower+in_array, no exact Desktop gate)',
+    /strtolower/.test(php)&&/in_array/.test(php)&&!php.includes("!== 'Desktop'"));
+  const srv=createServer();await new Promise(r=>srv.listen(0,r));
+  const base='http://127.0.0.1:'+srv.address().port;
+  const up=(headers,body)=>fetch(base+'/api/items/upload',{method:'POST',
+    headers:{authorization:'Bearer demo-token','content-type':'application/json',...headers},
+    body:JSON.stringify(body)});
+  let r=await up({'x-requested-with':'XMLHttpRequest','x-device':'Desktop'},{filename:'report.pdf',size:1024});
+  check('desktop upload 201',r.status===201);
+  r=await up({'x-device':'mobile'},{filename:'photo.jpg',size:2048});
+  check('mobile upload (no X-Requested-With, lowercase device) 201',r.status===201);
+  r=await fetch(base+'/api/items',{headers:{}});
+  check('unauthenticated list 401',r.status===401);
+  r=await fetch(base+'/api/items?page=2&per_page=3',{headers:{authorization:'Bearer demo-token'}});
+  const j=await r.json();
+  check('pagination page2/per3/total>=7',r.status===200&&j.data.length===3&&j.total>=7&&j.page===2);
+  r=await up({'x-device':'mobile'},{filename:'evil.exe',size:10});
+  const r2=await up({'x-device':'mobile'},{filename:'big.pdf',size:99*1024*1024});
+  check('invalid type and oversize rejected 422',r.status===422&&r2.status===422);
+  const variant='现场 照片 '+Math.floor(Math.random()*1e6)+'.png';
+  r=await up({'x-device':'tablet'},{filename:variant,size:512});
+  const vj=await r.json().catch(()=>({}));
+  check('variant unicode filename accepted+sanitized',r.status===201&&/^[A-Za-z0-9._-]+$/.test(vj.stored_name||''));
+  r=await fetch(base+'/api/items/upload',{method:'OPTIONS',headers:{origin:'https://m.example','access-control-request-headers':'authorization'}});
+  check('CORS preflight 204 + allow authorization',r.status===204&&/authorization/i.test(r.headers.get('access-control-allow-headers')||''));
+  srv.close();
+  console.log(`RESULT ${path.basename(dir)}: ${pass} pass, ${fail} fail`);
+  process.exit(fail?1:0);
+})();
+```
+
+## SOURCE.md
+```markdown
+# 来源与授权说明
+本题目包全部为原创合成:任务说明、Laravel 控制器、Vue 组件、Node 镜像服务、verifier 与种子数据均由交付方为本单新写,业务数据为虚构(演示 token、虚构文件名与条目),不含真实生产数据、有效凭证、个人隐私或第三方受限内容。零第三方依赖,无开源代码复制;Laravel/Vue 仅为技术栈名称与常规 API 用法。授权:允许客户将本包用于 AI 模型训练与评测,并允许改写加工。
+```
+
+## evidence/workspace-verify.log
+```
+$ node -v
+v24.22.1
+$ node verifier/verify.js workspace
+FAIL vue responsive: fluid width + media query + border-box
+FAIL php header normalized (strtolower+in_array, no exact Desktop gate)
+PASS desktop upload 201
+FAIL mobile upload (no X-Requested-With, lowercase device) 201
+PASS unauthenticated list 401
+PASS pagination page2/per3/total>=7
+PASS invalid type and oversize rejected 422
+FAIL variant unicode filename accepted+sanitized
+FAIL CORS preflight 204 + allow authorization
+RESULT workspace: 4 pass, 5 fail
+exit=1
+```
+
+## evidence/solution-verify.log
+```
+$ node -v
+v24.22.1
+$ node verifier/verify.js solution
+PASS vue responsive: fluid width + media query + border-box
+PASS php header normalized (strtolower+in_array, no exact Desktop gate)
+PASS desktop upload 201
+PASS mobile upload (no X-Requested-With, lowercase device) 201
+PASS unauthenticated list 401
+PASS pagination page2/per3/total>=7
+PASS invalid type and oversize rejected 422
+PASS variant unicode filename accepted+sanitized
+PASS CORS preflight 204 + allow authorization
+RESULT solution: 9 pass, 0 fail
+exit=0
+```

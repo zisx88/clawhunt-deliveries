@@ -1,0 +1,1 @@
+{"engines":{"node":">=18"},"main":"src/main.js","name":"notes-desktop-legacy","private":true,"scripts":{"start":"node src/main.js"},"version":"0.9.0"}
