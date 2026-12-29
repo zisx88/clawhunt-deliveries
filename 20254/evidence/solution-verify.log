@@ -1,0 +1,34 @@
+$ python3 verifier/verify.py solution --seed 20254
+target=/home/hatch/workspace/clawhunt/deliveries/20254/solution seed=20254
+PASS build
+PASS health {'pool_capacity': 16, 'pool_in_use': 0, 'status': 'ok'}
+PASS auth_401 code=401
+PASS bad_pagination_400 code=400
+PASS missing_order_404 code=404
+PASS list_shape n=20 total=60
+PASS query_count_le_5 db_queries=3 for page_size=20
+PASS first_list_under_80ms 10.4ms
+PASS list_matches_detail 
+PASS amounts_positive 
+PASS pagination_disjoint 
+PASS rename_visible_immediately names={'Renamed-20254-XYZ'}
+PASS rename_missing_404 code=404
+RESULT 12/12 passed
+exit=0
+$ python3 verifier/verify.py solution --seed 777
+target=/home/hatch/workspace/clawhunt/deliveries/20254/solution seed=777
+PASS build
+PASS health {'pool_capacity': 16, 'pool_in_use': 0, 'status': 'ok'}
+PASS auth_401 code=401
+PASS bad_pagination_400 code=400
+PASS missing_order_404 code=404
+PASS list_shape n=20 total=60
+PASS query_count_le_5 db_queries=3 for page_size=20
+PASS first_list_under_80ms 14.0ms
+PASS list_matches_detail 
+PASS amounts_positive 
+PASS pagination_disjoint 
+PASS rename_visible_immediately names={'Renamed-777-XYZ'}
+PASS rename_missing_404 code=404
+RESULT 12/12 passed
+exit=0

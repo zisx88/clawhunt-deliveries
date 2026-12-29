@@ -1,0 +1,20 @@
+$ go version; python3 --version
+go version go1.23.4 linux/amd64
+Python 3.12.3
+$ python3 verifier/verify.py workspace --seed 20254
+target=/home/hatch/workspace/clawhunt/deliveries/20254/workspace seed=20254
+PASS build
+FAIL health {'pool_capacity': 2, 'pool_in_use': 0, 'status': 'ok'}
+PASS auth_401 code=401
+PASS bad_pagination_400 code=400
+PASS missing_order_404 code=404
+PASS list_shape n=20 total=60
+FAIL query_count_le_5 db_queries=41 for page_size=20
+FAIL first_list_under_80ms 130.7ms
+PASS list_matches_detail 
+PASS amounts_positive 
+PASS pagination_disjoint 
+PASS rename_visible_immediately names={'Renamed-20254-XYZ'}
+PASS rename_missing_404 code=404
+RESULT 9/12 passed
+exit=1
